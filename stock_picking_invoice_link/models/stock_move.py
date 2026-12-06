@@ -34,7 +34,8 @@ class StockMove(models.Model):
                     raise UserError(
                         self.env._("You can not modify an invoiced stock move")
                     )
-        return super().write(vals)
+        res = super().write(vals)
+        return res
 
     def get_moves_delivery_link_invoice(self):
         return self.filtered(

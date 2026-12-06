@@ -24,7 +24,18 @@ class StockMove(models.Model):
         distinct_fields.append("restrict_lot_id")
         return distinct_fields
 
+    def _set_quantity_done_prepare_vals(self, qty):
+        # Since 20.0, when the source location bypasses reservation (e.g.
+        # customers) the core also looks for quants of any lot. Ignore them
+        # here: the move line takes the restricted lot, as it did in 19.0.
+        if self.restrict_lot_id and self.location_id.should_bypass_reservation():
+            move = self.with_context(restrict_lot_ignore_quants=True)
+            return super(StockMove, move)._set_quantity_done_prepare_vals(qty)
+        return super()._set_quantity_done_prepare_vals(qty)
+
     def _prepare_move_line_vals(self, quantity=None, reserved_quant=None):
+        if self.env.context.get("restrict_lot_ignore_quants"):
+            reserved_quant = None
         vals = super()._prepare_move_line_vals(
             quantity=quantity, reserved_quant=reserved_quant
         )
@@ -150,24 +161,25 @@ class StockMove(models.Model):
     def write(self, vals):
         if "restrict_lot_id" not in vals:
             return super().write(vals)
-        restrict_lot_id = vals.pop("restrict_lot_id")
-        restrict_lot = self.env["stock.lot"].browse(restrict_lot_id)
-        chained_move_ids = self._rollup_move_dests()
-        chained_move_ids = self._rollup_not_cancelled_move_origs(
-            chained_move_ids - self.ids
-        )
-        chained_moves = self.env["stock.move"].browse(chained_move_ids)
-        if any(
-            sm.state == "done" and sm.lot_ids and sm.lot_ids != restrict_lot
-            for sm in chained_moves
-        ):
-            raise ValidationError(
-                self.env._(
-                    "You can't modify the Lot/Serial number "
-                    "because at least one move in the chain has "
-                    "already been done with another Lot/Serial number."
-                )
+        else:
+            restrict_lot_id = vals.pop("restrict_lot_id")
+            restrict_lot = self.env["stock.lot"].browse(restrict_lot_id)
+            chained_move_ids = self._rollup_move_dests()
+            chained_move_ids = self._rollup_not_cancelled_move_origs(
+                chained_move_ids - self.ids
             )
-        for move in chained_moves:
-            super(StockMove, move).write({"restrict_lot_id": restrict_lot_id})
+            chained_moves = self.env["stock.move"].browse(chained_move_ids)
+            if any(
+                sm.state == "done" and sm.lot_ids and sm.lot_ids != restrict_lot
+                for sm in chained_moves
+            ):
+                raise ValidationError(
+                    self.env._(
+                        "You can't modify the Lot/Serial number "
+                        "because at least one move in the chain has "
+                        "already been done with another Lot/Serial number."
+                    )
+                )
+            for move in chained_moves:
+                super(StockMove, move).write({"restrict_lot_id": restrict_lot_id})
         return super().write(vals)

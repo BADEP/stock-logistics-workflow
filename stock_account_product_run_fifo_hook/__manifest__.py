@@ -3,7 +3,7 @@
 
 {
     "name": "Stock Account Product Run FIFO Hook",
-    "summary": "Add more flexibility in the run fifo method.",
+    "summary": "Add hooks in the FIFO valuation of stock moves.",
     "author": "ForgeFlow, Odoo Community Association (OCA)",
     "version": "20.0.1.0.0",
     "category": "Warehouse Management",

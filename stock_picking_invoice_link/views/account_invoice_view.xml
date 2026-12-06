@@ -13,7 +13,7 @@
                     type="object"
                     name="action_show_picking"
                     class="oe_stat_button"
-                    icon="fa-truck"
+                    icon="local_shipping"
                     invisible="picking_count == 0"
                 >
                     <field name="picking_count" widget="statinfo" string="Delivery" />

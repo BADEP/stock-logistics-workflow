@@ -108,15 +108,13 @@ class TestStockPickingInvoiceLink(AccountTestInvoicingCommon):
     @mute_logger("odoo.models.unlink")
     def test_02_sale_stock_invoice_link(self):
         """Test the stock picking and invoice return"""
-        # Create return picking
-        # Odoo 20: stock.return.picking wizard removed, returns are draft pickings
+        # Create return picking (the return wizard no longer exists in 20.0)
         return_picking = self.pickingA._create_return()
         return_picking.move_ids.to_refund = True
-        return_picking.action_return_all()
         return_picking.action_confirm()
         return_picking.action_assign()
         # Validate picking
-        return_picking.move_line_ids.write({"quantity": 2})
+        return_picking.move_ids.write({"quantity": 2})
         return_picking.button_validate()
         # Create Refund invoice
         wiz_invoice_refund = (
@@ -136,3 +134,36 @@ class TestStockPickingInvoiceLink(AccountTestInvoicingCommon):
             invoice_refund.picking_ids,
             "Stock Picking Return: Stock picking should be an invoice related ",
         )
+
+    def test_03_stock_move_id_link(self):
+        """Invoice lines linked through stock_move_id are kept in invoice_line_ids"""
+        move_a, move_b = self.pickingA.move_ids[:2]
+        invoice = self.env["account.move"].create(
+            {
+                "move_type": "out_invoice",
+                "partner_id": self.partner_a.id,
+                "invoice_line_ids": [
+                    Command.create(
+                        {
+                            "product_id": move_a.product_id.id,
+                            "quantity": 1,
+                            "price_unit": 10,
+                            "stock_move_id": move_a.id,
+                        }
+                    ),
+                    Command.create(
+                        {
+                            "product_id": move_b.product_id.id,
+                            "quantity": 1,
+                            "price_unit": 10,
+                        }
+                    ),
+                ],
+            }
+        )
+        line_a, line_b = invoice.invoice_line_ids
+        self.assertIn(line_a, move_a.invoice_line_ids)
+        self.assertNotIn(line_b, move_b.invoice_line_ids)
+        line_b.stock_move_id = move_b
+        self.assertIn(line_b, move_b.invoice_line_ids)
+        self.assertEqual(invoice.picking_ids, self.pickingA)
